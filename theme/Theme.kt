@@ -1,53 +1,47 @@
 package com.filbanfi.designpack.ui.theme
 
 import android.os.Build
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.filbanfi.designpack.R
-import kotlinx.coroutines.delay
+import androidx.graphics.shapes.CornerRounding
+import androidx.graphics.shapes.RoundedPolygon
+import androidx.graphics.shapes.toPath
 
-// ─── MOTION: M3 EXPRESSIVE EASING ──────────────────────────────────────────
-
-val EmphasizedEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
-val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
-val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
-val StandardEasing = CubicBezierEasing(0.2f, 0.0f, 0.0f, 1.0f)
+// ─── 1. MOTION & BOUNCE (Pulito e Nativo) ──────────────────────────────────
 
 val LocalExpressiveAnimationsEnabled = staticCompositionLocalOf { true }
 
+/**
+ * Clean, native M3 Expressive bounce. 
+ * No LaunchedEffect delays. Pure spring physics driven by interaction state.
+ */
 fun Modifier.expressiveBounce(interactionSource: MutableInteractionSource): Modifier = composed {
     val isEnabled = LocalExpressiveAnimationsEnabled.current
     if (!isEnabled) return@composed this
 
     val isPressed by interactionSource.collectIsPressedAsState()
-    var tapTrigger by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isPressed) {
-        if (isPressed) {
-            tapTrigger = true
-        } else {
-            delay(150)
-            tapTrigger = false
-        }
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed || tapTrigger) 0.88f else 1f,
+    
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
         animationSpec = spring(
-            dampingRatio = 0.5f,
-            stiffness = 700f
+            dampingRatio = Spring.DampingRatioMediumBouncy, // 0.55f (rimbalzoso ma controllato)
+            stiffness = Spring.StiffnessMedium              // 350f (scattante)
         ),
         label = "expressiveScale"
     )
@@ -55,54 +49,138 @@ fun Modifier.expressiveBounce(interactionSource: MutableInteractionSource): Modi
     this.scale(scale)
 }
 
-fun Modifier.expressiveClickable(
-    interactionSource: MutableInteractionSource,
-    onClick: () -> Unit
-): Modifier = composed {
-    var clickTrigger by remember { mutableStateOf(false) }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    LaunchedEffect(isPressed, clickTrigger) {
-        if (isPressed) {
-            clickTrigger = true
-        } else {
-            delay(150)
-            clickTrigger = false
-        }
-    }
-
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed || clickTrigger) 0.88f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.5f,
-            stiffness = 700f
-        ),
-        label = "expressiveClickScale"
-    )
-
-    this
-        .scale(scale)
-        .clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = {
-                clickTrigger = true
-                onClick()
-            }
+// ─── 2. SHAPES: SQUIRCLES (La firma di M3 Expressive) ──────────────────────
+/**
+ * Material 3 Expressive uses SQUIRCLES (superellipses), not circular rounded corners.
+ * Requires: implementation("androidx.graphics:graphics-shapes:1.1.0") in build.gradle.kts
+ */
+class SquircleShape(private val rounding: Float) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val cornerRadius = rounding * minOf(size.width, size.height) / 2f
+        val polygon = RoundedPolygon(
+            width = size.width,
+            height = size.height,
+            perVertexRounding = listOf(
+                CornerRounding(cornerRadius),
+                CornerRounding(cornerRadius),
+                CornerRounding(cornerRadius),
+                CornerRounding(cornerRadius)
+            )
         )
+        return Outline.Generic(polygon.toPath())
+    }
 }
 
-// ─── SHAPES ──────────────────────────────────────────────────────────────────
-
 val ExpressiveShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+    small = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+    medium = SquircleShape(0.25f),      // ~12dp equivalent
+    large = SquircleShape(0.4f),        // ~16dp equivalent
+    extraLarge = SquircleShape(0.6f),   // ~24dp equivalent (per Button/FAB)
 )
 
-// ─── COLOR SCHEMES ───────────────────────────────────────────────────────────
+// ─── 3. THEME DATA CLASSES (No R.string, fully portable) ───────────────────
+
+enum class ThemeModeType {
+    LIGHT, DARK, OLED, AUTO, AUTO_OLED
+}
+
+data class ThemeVariant(
+    val id: Int,
+    val modeType: ThemeModeType,
+    val name: String // Hardcoded, no R.string needed
+)
+
+data class ThemeFamily(
+    val key: String,
+    val title: String, // Hardcoded, no R.string needed
+    val accentColor: Color,
+    val isMonet: Boolean = false,
+    val variants: List<ThemeVariant>
+)
+
+val ThemeFamilies: List<ThemeFamily> = listOf(
+    ThemeFamily("ethereal", "Ethereal", Mint_Primary, variants = listOf(
+        ThemeVariant(1, ThemeModeType.LIGHT, "Mint"),
+        ThemeVariant(2, ThemeModeType.DARK, "Noon"),
+        ThemeVariant(3, ThemeModeType.OLED, "Void"),
+        ThemeVariant(0, ThemeModeType.AUTO, "Auto (Noon)"),
+        ThemeVariant(15, ThemeModeType.AUTO_OLED, "Auto (Void)")
+    )),
+    ThemeFamily("accessibility", "High Accessibility", Clarity_Primary, variants = listOf(
+        ThemeVariant(16, ThemeModeType.LIGHT, "Light"),
+        ThemeVariant(4, ThemeModeType.DARK, "Ultra Dark"),
+        ThemeVariant(17, ThemeModeType.AUTO, "Auto")
+    )),
+    ThemeFamily("beta", "BETA", BetaDark_Primary, variants = listOf(
+        ThemeVariant(11, ThemeModeType.LIGHT, "Day"),
+        ThemeVariant(10, ThemeModeType.DARK, "Night"),
+        ThemeVariant(9, ThemeModeType.AUTO, "Auto")
+    )),
+    ThemeFamily("monet", "Monet", Color(0xFF6750A4), isMonet = true, variants = listOf(
+        ThemeVariant(13, ThemeModeType.LIGHT, "Light"),
+        ThemeVariant(14, ThemeModeType.DARK, "Dark"),
+        ThemeVariant(12, ThemeModeType.AUTO, "Auto")
+    )),
+    ThemeFamily("sunset", "Sunset Amber", Sunset_Accent, variants = listOf(
+        ThemeVariant(41, ThemeModeType.LIGHT, "Aurora"),
+        ThemeVariant(42, ThemeModeType.DARK, "Dusk"),
+        ThemeVariant(43, ThemeModeType.OLED, "Solar Void"),
+        ThemeVariant(40, ThemeModeType.AUTO, "Auto"),
+        ThemeVariant(44, ThemeModeType.AUTO_OLED, "Auto OLED")
+    )),
+    ThemeFamily("ocean", "Ocean Deep", Ocean_Accent, variants = listOf(
+        ThemeVariant(31, ThemeModeType.LIGHT, "Laguna"),
+        ThemeVariant(32, ThemeModeType.DARK, "Abyss"),
+        ThemeVariant(33, ThemeModeType.OLED, "Trench Void"),
+        ThemeVariant(30, ThemeModeType.AUTO, "Auto"),
+        ThemeVariant(34, ThemeModeType.AUTO_OLED, "Auto OLED")
+    )),
+    ThemeFamily("cyber", "Cyber Neon", Cyber_Accent, variants = listOf(
+        ThemeVariant(51, ThemeModeType.LIGHT, "Iris"),
+        ThemeVariant(52, ThemeModeType.DARK, "Neon Night"),
+        ThemeVariant(53, ThemeModeType.OLED, "Cyber Void"),
+        ThemeVariant(50, ThemeModeType.AUTO, "Auto"),
+        ThemeVariant(54, ThemeModeType.AUTO_OLED, "Auto OLED")
+    )),
+    ThemeFamily("crimson", "Crimson Rose", Crimson_Accent, variants = listOf(
+        ThemeVariant(61, ThemeModeType.LIGHT, "Blush"),
+        ThemeVariant(62, ThemeModeType.DARK, "Ruby"),
+        ThemeVariant(63, ThemeModeType.OLED, "Ruby Void"),
+        ThemeVariant(60, ThemeModeType.AUTO, "Auto"),
+        ThemeVariant(64, ThemeModeType.AUTO_OLED, "Auto OLED")
+    )),
+    ThemeFamily("frost", "Nordic Frost", Frost_Accent, variants = listOf(
+        ThemeVariant(71, ThemeModeType.LIGHT, "Glacier"),
+        ThemeVariant(72, ThemeModeType.DARK, "Polar"),
+        ThemeVariant(73, ThemeModeType.OLED, "Frost Void"),
+        ThemeVariant(70, ThemeModeType.AUTO, "Auto"),
+        ThemeVariant(74, ThemeModeType.AUTO_OLED, "Auto OLED")
+    )),
+    ThemeFamily("mocha", "Warm Mocha", Mocha_Accent, variants = listOf(
+        ThemeVariant(81, ThemeModeType.LIGHT, "Latte"),
+        ThemeVariant(82, ThemeModeType.DARK, "Espresso"),
+        ThemeVariant(83, ThemeModeType.OLED, "Espresso Void"),
+        ThemeVariant(80, ThemeModeType.AUTO, "Auto"),
+        ThemeVariant(84, ThemeModeType.AUTO_OLED, "Auto OLED")
+    )),
+    ThemeFamily("ink", "Minimal Ink", Ink_Accent, variants = listOf(
+        ThemeVariant(21, ThemeModeType.LIGHT, "Paper"),
+        ThemeVariant(22, ThemeModeType.DARK, "Graphite"),
+        ThemeVariant(23, ThemeModeType.OLED, "Ink Void"),
+        ThemeVariant(20, ThemeModeType.AUTO, "Auto"),
+        ThemeVariant(24, ThemeModeType.AUTO_OLED, "Auto OLED")
+    )),
+    ThemeFamily("leonida", "Leonida", Leonida_Accent, variants = listOf(
+        ThemeVariant(110, ThemeModeType.AUTO, "Vice City")
+    ))
+)
+
+// ─── 4. COLOR SCHEMES (Le tue definizioni originali, intatte) ──────────────
 
 val EtherealMintScheme = lightColorScheme(
     primary = Mint_Primary, onPrimary = Mint_OnPrimary, primaryContainer = Mint_PrimaryContainer, onPrimaryContainer = Mint_OnPrimaryContainer,
@@ -365,221 +443,12 @@ val LeonidaScheme = darkColorScheme(
     onSurfaceVariant = Leonida_OnSurfaceVariant, outline = Leonida_Outline
 )
 
-val LocalIsLeonidaTheme = staticCompositionLocalOf { false }
-
-enum class ThemeModeType {
-    LIGHT,
-    DARK,
-    OLED,
-    AUTO,
-    AUTO_OLED
-}
-
-data class ThemeVariant(
-    val id: Int,
-    val modeType: ThemeModeType,
-    val nameRes: Int,
-    val fallbackName: String
-)
-
-data class ThemeFamily(
-    val key: String,
-    val titleRes: Int,
-    val fallbackTitle: String,
-    val accentColor: Color,
-    val isMonet: Boolean = false,
-    val variants: List<ThemeVariant>
-)
-
-val ThemeFamilies: List<ThemeFamily> = listOf(
-    ThemeFamily(
-        key = "ethereal",
-        titleRes = R.string.theme_family_ethereal,
-        fallbackTitle = "Ethereal",
-        accentColor = Mint_Primary,
-        variants = listOf(
-            ThemeVariant(1, ThemeModeType.LIGHT, R.string.theme_variant_mint, "Mint"),
-            ThemeVariant(2, ThemeModeType.DARK, R.string.theme_variant_noon, "Noon"),
-            ThemeVariant(3, ThemeModeType.OLED, R.string.theme_variant_void, "Void"),
-            ThemeVariant(0, ThemeModeType.AUTO, R.string.theme_variant_auto_noon, "Auto (Noon)"),
-            ThemeVariant(15, ThemeModeType.AUTO_OLED, R.string.theme_variant_auto_void, "Auto (Void)")
-        )
-    ),
-    ThemeFamily(
-        key = "accessibility",
-        titleRes = R.string.theme_family_accessibility,
-        fallbackTitle = "High Accessibility",
-        accentColor = Clarity_Primary,
-        variants = listOf(
-            ThemeVariant(16, ThemeModeType.LIGHT, R.string.theme_variant_clarity_light, "Light"),
-            ThemeVariant(4, ThemeModeType.DARK, R.string.theme_variant_clarity_dark, "Ultra Dark"),
-            ThemeVariant(17, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto")
-        )
-    ),
-    ThemeFamily(
-        key = "beta",
-        titleRes = R.string.theme_family_beta,
-        fallbackTitle = "BETA",
-        accentColor = BetaDark_Primary,
-        variants = listOf(
-            ThemeVariant(11, ThemeModeType.LIGHT, R.string.theme_variant_beta_day, "Day"),
-            ThemeVariant(10, ThemeModeType.DARK, R.string.theme_variant_beta_night, "Night"),
-            ThemeVariant(9, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto")
-        )
-    ),
-    ThemeFamily(
-        key = "monet",
-        titleRes = R.string.theme_family_monet,
-        fallbackTitle = "Monet",
-        accentColor = Color(0xFF6750A4),
-        isMonet = true,
-        variants = listOf(
-            ThemeVariant(13, ThemeModeType.LIGHT, R.string.theme_mode_light, "Light"),
-            ThemeVariant(14, ThemeModeType.DARK, R.string.theme_mode_dark, "Dark"),
-            ThemeVariant(12, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto")
-        )
-    ),
-    ThemeFamily(
-        key = "sunset",
-        titleRes = R.string.theme_family_sunset,
-        fallbackTitle = "Sunset Amber",
-        accentColor = Sunset_Accent,
-        variants = listOf(
-            ThemeVariant(41, ThemeModeType.LIGHT, R.string.theme_variant_aurora, "Aurora"),
-            ThemeVariant(42, ThemeModeType.DARK, R.string.theme_variant_dusk, "Dusk"),
-            ThemeVariant(43, ThemeModeType.OLED, R.string.theme_variant_solar_void, "Solar Void"),
-            ThemeVariant(40, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto"),
-            ThemeVariant(44, ThemeModeType.AUTO_OLED, R.string.theme_mode_auto_oled, "Auto OLED")
-        )
-    ),
-    ThemeFamily(
-        key = "ocean",
-        titleRes = R.string.theme_family_ocean,
-        fallbackTitle = "Ocean Deep",
-        accentColor = Ocean_Accent,
-        variants = listOf(
-            ThemeVariant(31, ThemeModeType.LIGHT, R.string.theme_variant_laguna, "Laguna"),
-            ThemeVariant(32, ThemeModeType.DARK, R.string.theme_variant_abyss, "Abyss"),
-            ThemeVariant(33, ThemeModeType.OLED, R.string.theme_variant_trench_void, "Trench Void"),
-            ThemeVariant(30, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto"),
-            ThemeVariant(34, ThemeModeType.AUTO_OLED, R.string.theme_mode_auto_oled, "Auto OLED")
-        )
-    ),
-    ThemeFamily(
-        key = "cyber",
-        titleRes = R.string.theme_family_cyber,
-        fallbackTitle = "Cyber Neon",
-        accentColor = Cyber_Accent,
-        variants = listOf(
-            ThemeVariant(51, ThemeModeType.LIGHT, R.string.theme_variant_iris, "Iris"),
-            ThemeVariant(52, ThemeModeType.DARK, R.string.theme_variant_neon_night, "Neon Night"),
-            ThemeVariant(53, ThemeModeType.OLED, R.string.theme_variant_cyber_void, "Cyber Void"),
-            ThemeVariant(50, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto"),
-            ThemeVariant(54, ThemeModeType.AUTO_OLED, R.string.theme_mode_auto_oled, "Auto OLED")
-        )
-    ),
-    ThemeFamily(
-        key = "crimson",
-        titleRes = R.string.theme_family_crimson,
-        fallbackTitle = "Crimson Rose",
-        accentColor = Crimson_Accent,
-        variants = listOf(
-            ThemeVariant(61, ThemeModeType.LIGHT, R.string.theme_variant_blush, "Blush"),
-            ThemeVariant(62, ThemeModeType.DARK, R.string.theme_variant_ruby, "Ruby"),
-            ThemeVariant(63, ThemeModeType.OLED, R.string.theme_variant_ruby_void, "Ruby Void"),
-            ThemeVariant(60, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto"),
-            ThemeVariant(64, ThemeModeType.AUTO_OLED, R.string.theme_mode_auto_oled, "Auto OLED")
-        )
-    ),
-    ThemeFamily(
-        key = "frost",
-        titleRes = R.string.theme_family_frost,
-        fallbackTitle = "Nordic Frost",
-        accentColor = Frost_Accent,
-        variants = listOf(
-            ThemeVariant(71, ThemeModeType.LIGHT, R.string.theme_variant_glacier, "Glacier"),
-            ThemeVariant(72, ThemeModeType.DARK, R.string.theme_variant_polar, "Polar"),
-            ThemeVariant(73, ThemeModeType.OLED, R.string.theme_variant_frost_void, "Frost Void"),
-            ThemeVariant(70, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto"),
-            ThemeVariant(74, ThemeModeType.AUTO_OLED, R.string.theme_mode_auto_oled, "Auto OLED")
-        )
-    ),
-    ThemeFamily(
-        key = "mocha",
-        titleRes = R.string.theme_family_mocha,
-        fallbackTitle = "Warm Mocha",
-        accentColor = Mocha_Accent,
-        variants = listOf(
-            ThemeVariant(81, ThemeModeType.LIGHT, R.string.theme_variant_latte, "Latte"),
-            ThemeVariant(82, ThemeModeType.DARK, R.string.theme_variant_espresso, "Espresso"),
-            ThemeVariant(83, ThemeModeType.OLED, R.string.theme_variant_espresso_void, "Espresso Void"),
-            ThemeVariant(80, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto"),
-            ThemeVariant(84, ThemeModeType.AUTO_OLED, R.string.theme_mode_auto_oled, "Auto OLED")
-        )
-    ),
-    ThemeFamily(
-        key = "ink",
-        titleRes = R.string.theme_family_ink,
-        fallbackTitle = "Minimal Ink",
-        accentColor = Ink_Accent,
-        variants = listOf(
-            ThemeVariant(21, ThemeModeType.LIGHT, R.string.theme_variant_paper, "Paper"),
-            ThemeVariant(22, ThemeModeType.DARK, R.string.theme_variant_graphite, "Graphite"),
-            ThemeVariant(23, ThemeModeType.OLED, R.string.theme_variant_ink_void, "Ink Void"),
-            ThemeVariant(20, ThemeModeType.AUTO, R.string.theme_mode_auto, "Auto"),
-            ThemeVariant(24, ThemeModeType.AUTO_OLED, R.string.theme_mode_auto_oled, "Auto OLED")
-        )
-    ),
-    ThemeFamily(
-        key = "leonida",
-        titleRes = R.string.theme_family_leonida,
-        fallbackTitle = "Leonida",
-        accentColor = Leonida_Accent,
-        variants = listOf(
-            ThemeVariant(110, ThemeModeType.AUTO, R.string.theme_variant_vice_city, "Vice City")
-        )
-    )
-)
+// ─── 5. THEME RESOLUTION LOGIC ─────────────────────────────────────────────
 
 fun normalizeThemeId(rawId: Int): Int = when (rawId) {
-    5 -> 22
-    6 -> 22
+    5, 6, 8, in 90..94, in 100..104 -> 22
     7 -> 82
-    8 -> 22
-    in 90..94 -> 22
-    in 100..104 -> 22
     else -> rawId
-}
-
-fun findThemeFamilyForId(id: Int): ThemeFamily {
-    val normId = normalizeThemeId(id)
-    return ThemeFamilies.find { family ->
-        family.variants.any { it.id == normId }
-    } ?: ThemeFamilies.first()
-}
-
-fun findVariantForId(id: Int): ThemeVariant {
-    val normId = normalizeThemeId(id)
-    for (family in ThemeFamilies) {
-        val found = family.variants.find { it.id == normId }
-        if (found != null) return found
-    }
-    return ThemeFamilies.first().variants.first()
-}
-
-fun findEquivalentVariant(family: ThemeFamily, modeType: ThemeModeType): ThemeVariant {
-    family.variants.find { it.modeType == modeType }?.let { return it }
-
-    return when (modeType) {
-        ThemeModeType.OLED -> family.variants.find { it.modeType == ThemeModeType.DARK }
-            ?: family.variants.first()
-        ThemeModeType.AUTO_OLED -> family.variants.find { it.modeType == ThemeModeType.AUTO }
-            ?: family.variants.first()
-        ThemeModeType.DARK -> family.variants.find { it.modeType == ThemeModeType.OLED }
-            ?: family.variants.first()
-        ThemeModeType.LIGHT -> family.variants.first()
-        ThemeModeType.AUTO -> family.variants.first()
-    }
 }
 
 @Composable
@@ -598,76 +467,58 @@ fun WalkYourTimeTheme(
         2 -> EtherealNoonScheme
         3 -> EtherealVoidScheme
         15 -> if (systemInDark) EtherealVoidScheme else EtherealMintScheme
-
         4 -> HighAccessibilityDarkScheme
         16 -> HighAccessibilityLightScheme
         17 -> if (systemInDark) HighAccessibilityDarkScheme else HighAccessibilityLightScheme
-
         9 -> if (systemInDark) BetaDarkScheme else BetaDayScheme
         10 -> BetaDarkScheme
         11 -> BetaDayScheme
-
-        12 -> if (supportsDynamic) {
-            if (systemInDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        } else {
-            if (systemInDark) EtherealNoonScheme else EtherealMintScheme
-        }
+        12 -> if (supportsDynamic) { if (systemInDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context) } else { if (systemInDark) EtherealNoonScheme else EtherealMintScheme }
         13 -> if (supportsDynamic) dynamicLightColorScheme(context) else EtherealMintScheme
         14 -> if (supportsDynamic) dynamicDarkColorScheme(context) else EtherealNoonScheme
-
         20 -> if (systemInDark) InkDarkScheme else InkLightScheme
         21 -> InkLightScheme
         22 -> InkDarkScheme
         23 -> InkVoidScheme
         24 -> if (systemInDark) InkVoidScheme else InkLightScheme
-
         30 -> if (systemInDark) OceanDarkScheme else OceanLightScheme
         31 -> OceanLightScheme
         32 -> OceanDarkScheme
         33 -> OceanVoidScheme
         34 -> if (systemInDark) OceanVoidScheme else OceanLightScheme
-
         40 -> if (systemInDark) SunsetDarkScheme else SunsetLightScheme
         41 -> SunsetLightScheme
         42 -> SunsetDarkScheme
         43 -> SunsetVoidScheme
         44 -> if (systemInDark) SunsetVoidScheme else SunsetLightScheme
-
         50 -> if (systemInDark) CyberDarkScheme else CyberLightScheme
         51 -> CyberLightScheme
         52 -> CyberDarkScheme
         53 -> CyberVoidScheme
         54 -> if (systemInDark) CyberVoidScheme else CyberLightScheme
-
         60 -> if (systemInDark) CrimsonDarkScheme else CrimsonLightScheme
         61 -> CrimsonLightScheme
         62 -> CrimsonDarkScheme
         63 -> CrimsonVoidScheme
         64 -> if (systemInDark) CrimsonVoidScheme else CrimsonLightScheme
-
         70 -> if (systemInDark) FrostDarkScheme else FrostLightScheme
         71 -> FrostLightScheme
         72 -> FrostDarkScheme
         73 -> FrostVoidScheme
         74 -> if (systemInDark) FrostVoidScheme else FrostLightScheme
-
         80 -> if (systemInDark) MochaDarkScheme else MochaLightScheme
         81 -> MochaLightScheme
         82 -> MochaDarkScheme
         83 -> MochaVoidScheme
         84 -> if (systemInDark) MochaVoidScheme else MochaLightScheme
-
         110 -> LeonidaScheme
-
         else -> if (systemInDark) EtherealNoonScheme else EtherealMintScheme
     }
 
-    val isLeonida = effectiveId == 110
     val animationsEnabled = effectiveId != 4 && effectiveId != 16 && effectiveId != 17
 
     CompositionLocalProvider(
-        LocalExpressiveAnimationsEnabled provides animationsEnabled,
-        LocalIsLeonidaTheme provides isLeonida
+        LocalExpressiveAnimationsEnabled provides animationsEnabled
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
