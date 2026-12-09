@@ -1,26 +1,41 @@
-package com.designsystem.ui.theme
+package com.filbanfi.designpack.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.designsystem.R
+import com.filbanfi.designpack.R
 
 /**
- * M3 Expressive Editorial Typography using Google Sans Flex
+ * M3 Expressive Editorial Typography using Google Sans Flex (Variable Font)
+ * Using FontVariation.Settings ensures the variable axis is correctly interpreted by Compose.
  */
 @OptIn(ExperimentalTextApi::class)
 val AppFontFamily = FontFamily(
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W100),
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W200),
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W300),
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W400),
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W500),
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W600),
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W700),
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W800),
-    Font(resId = R.font.google_sans_flex, weight = FontWeight.W900)
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.W400,
+        fontVariationSettings = FontVariation.Settings(FontVariation.Weight(400))
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.W500,
+        fontVariationSettings = FontVariation.Settings(FontVariation.Weight(500))
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.W700,
+        fontVariationSettings = FontVariation.Settings(FontVariation.Weight(700))
+    ),
+    Font(
+        resId = R.font.google_sans_flex,
+        weight = FontWeight.W900,
+        fontVariationSettings = FontVariation.Settings(FontVariation.Weight(900))
+    )
 )
 
 val Typography = Typography(
@@ -47,19 +62,19 @@ val Typography = Typography(
     ),
     headlineLarge = TextStyle(
         fontFamily = AppFontFamily,
-        fontWeight = FontWeight.W900,
+        fontWeight = FontWeight.W700,
         fontSize = 32.sp,
         lineHeight = 40.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = AppFontFamily,
-        fontWeight = FontWeight.W800,
+        fontWeight = FontWeight.W700,
         fontSize = 28.sp,
         lineHeight = 36.sp
     ),
     headlineSmall = TextStyle(
         fontFamily = AppFontFamily,
-        fontWeight = FontWeight.W700,
+        fontWeight = FontWeight.W600,
         fontSize = 24.sp,
         lineHeight = 32.sp
     ),
@@ -113,14 +128,14 @@ val Typography = Typography(
     ),
     labelMedium = TextStyle(
         fontFamily = AppFontFamily,
-        fontWeight = FontWeight.W600,
+        fontWeight = FontWeight.W500,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.5.sp
     ),
     labelSmall = TextStyle(
         fontFamily = AppFontFamily,
-        fontWeight = FontWeight.W600,
+        fontWeight = FontWeight.W500,
         fontSize = 11.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.5.sp
